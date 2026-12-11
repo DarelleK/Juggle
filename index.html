@@ -122,6 +122,13 @@ svg[data-th=light] .tlab,svg[data-th=light] .tlab2{fill:#1b2333;stroke:rgba(255,
 @keyframes pulse{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(2.1)}}
 @media (prefers-reduced-motion:reduce){.pulse{animation:none}}
 .hrow{display:flex;gap:8px;font-size:13.5px;padding:4px 0;border-top:1px solid var(--ln)}
+.board{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.bcol{flex:0 0 150px;background:var(--card2);border-radius:12px;padding:8px}
+.bch{font-size:12px;font-weight:700;color:var(--mu);margin-bottom:6px;display:flex;justify-content:space-between}
+.bcard{background:var(--card);border-radius:10px;padding:8px;margin-bottom:6px;cursor:pointer;font-size:13px}
+.bcard b{display:block;font-size:13.5px;overflow-wrap:anywhere}.bf{color:var(--mu);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bmv{margin-top:6px;border:0;border-radius:8px;background:var(--card2);font-size:11.5px;padding:4px 8px;color:var(--ac)}
+.bempty{color:var(--mu);font-size:12px;text-align:center;padding:6px}
 #toast{position:fixed;left:50%;bottom:calc(156px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.show{opacity:1}
 #dlg{position:fixed;inset:0;background:#0009;z-index:30;display:none;align-items:center;justify-content:center;padding:20px}
@@ -405,7 +412,7 @@ function taskRow(t, opt = {}) {
   return `<div class="row ${t.done ? 'done' : ''}" ${opt.inGoal ? 'style="background:none;padding:6px 0;margin:0"' : ''}>
   <button class="chk" data-act="tog" data-id="${t.id}" style="--c:${ar.color}" aria-label="Toggle done">${t.done ? '✓' : ''}</button>
   <div class="rb" data-act="edit" data-id="${t.id}"><div class="rt">${t.priority === 1 ? '<span class="p1">!</span> ' : ''}${esc(t.title)}</div><div class="rm">${meta.join(' · ')}</div></div>
-  ${nS && !opt.inGoal ? `<button class="xb" data-act="sx" data-id="${t.id}" aria-label="Show subtasks">${showSubs ? '▴' : '▾'}</button>` : ''}</div>
+  ${nS && !opt.inGoal ? `<button class="xb" data-act="sx" data-id="${t.id}" aria-label="Show subtasks">${showSubs ? '▴' : '▾'}</button>` : ''}${t.goalId && !t.done ? `<button class="xb" data-act="workon" data-id="${t.id}" aria-label="Work on it with Claude" title="Work on it with Claude">💬</button>` : ''}</div>
   ${showSubs ? `<div class="subs">${t.subs.map(s => `<div class="srow ${s.done ? 'done' : ''}"><button class="chk ${s.done ? 'on' : ''}" data-act="stog" data-id="${t.id}|${s.id}" style="--c:${ar.color}" aria-label="Toggle subtask">${s.done ? '✓' : ''}</button><span class="t">${esc(s.title)}</span>${prTag(s.priority)}</div>`).join('')}</div>` : ''}`;
 }
 function routineRow(r, date) {
@@ -522,9 +529,11 @@ function renderGoal() {
       <span>${past ? '✅' : cur ? '▶️' : '🔒'}</span><b>${i + 1}. ${esc(m.title)}</b><span class="muted">${d}/${ts.length}${span(ts) ? ' · ' + span(ts) : ''}</span></div>
       ${openM ? `<div style="margin-top:6px">${ts.map(t => taskRow(t, { inGoal: true })).join('') || '<div class="muted">No steps</div>'}</div>` : ''}</div>`;
   }).join('')}
-  ${loose.length ? `<div class="ms past"><div class="msh"><b>Earlier steps</b><span class="muted">${loose.filter(t => t.done).length}/${loose.length}</span></div><div style="margin-top:6px">${loose.map(t => taskRow(t, { inGoal: true })).join('')}</div></div>` : ''}
+  ${loose.length ? `<div class="ms past"><div class="msh"><b>Other steps &amp; follow-ups</b><span class="muted">${loose.filter(t => t.done).length}/${loose.length}</span></div><div style="margin-top:6px">${loose.map(t => taskRow(t, { inGoal: true })).join('')}</div></div>` : ''}
   ${rts.length ? `<h3>Habit</h3>${rts.map(r => routineRow(r, today())).join('')}` : ''}
-  <div class="btns"><button class="pri" data-act="claudeadjust" data-id="${g.id}">💬 Adjust with Claude</button><button class="danger" data-act="gdel" data-id="${g.id}">Delete goal</button></div>`;
+  ${trackerHTML(g)}
+  ${materialsHTML(g)}
+  <div class="btns"><button class="pri" data-act="gcoach" data-id="${g.id}">💬 Work on this goal with Claude</button><button data-act="claudeadjust" data-id="${g.id}">✏️ Adjust the plan</button><button class="danger" data-act="gdel" data-id="${g.id}">Delete goal</button></div>`;
 }
 
 function addXP(n, areaId, meta = {}) {
@@ -688,7 +697,7 @@ function cardHTML() {
     ${radarSVG(items)}</div>
   <h3>Your roles</h3><div class="rgrid">${act.map(roleCard).join('')}</div>
   ${closed.length ? `<h3>🏛 Hall of Fame</h3><div class="rgrid">${closed.map(roleCard).join('')}</div>` : ''}
-  <p class="hint">Tasks: High +30 · Normal +20 · Low +10 · Subtask +5–15 · Routine +10 · Focus +15 · Milestone +50 · Goal +150. A new rank badge every 5 levels in a role.</p>`;
+  <p class="hint">Tasks: High +30 · Normal +20 · Low +10 · Subtask +5–15 · Routine +10 · Focus +15 · Milestone +50 · Goal +150 · Tracker card moved +10 (last column +30). A new rank badge every 5 levels in a role.</p>`;
 }
 function treeHTML() {
   const L = levelOf(S.xp.total).l, roles = S.areas;
@@ -1159,6 +1168,9 @@ const JSON_SPEC = `\`\`\`json
  "newTasks": [{"title":"","area":"<one of my roles>","priority":2,"start":"YYYY-MM-DD or null","due":"YYYY-MM-DD or null","time":"HH:MM or null","subtasks":[{"title":"","priority":2}]}],
  "goal": {"title":"","type":"skill|career|project|decision|trip","area":"<one of my roles>","why":"one line",
    "milestones":[{"title":"","tasks":[{"title":"","start":"YYYY-MM-DD","due":"YYYY-MM-DD or null","time":null,"priority":2,"subtasks":[{"title":"","priority":2}]}]}]},
+ "tracker": {"name":"","columns":["",""],"fields":[""],"followUp":{"column":"","days":7,"task":"Follow up: {title}"}},
+ "trackerItems": [{"title":"","column":"","fields":{"":""},"link":"","note":""}],
+ "materials": [{"label":"","url":"","note":""}],
  "routines": [{"title":"","area":"<one of my roles>","repeat":"weekly|monthlyDate|monthlyWeekday|timesPer","days":["Mon","Wed"],"every":1,"monthDays":[1],"nth":2,"weekday":"Tue","times":1,"per":"week","fromDay":1,"toDay":5,"time":"HH:MM or null","minutes":20,"subtasks":[{"title":"","priority":2}]}]
 }
 \`\`\``;
@@ -1177,7 +1189,7 @@ function claudePrompt(note) {
 2) Propose the plan in plain language: phases, what I'll be able to do after each, and a weekly rhythm. Be honest if it's unrealistic.
 3) Let me adjust until I'm happy.
 4) ONLY when I say "final plan" / "plan final" (or clearly approve), reply with the json.`;
-  const road = 'Roadmap: put it in "goal" (with "type") — 3–6 milestones in order, each with 2–5 SMALL objectives (finishable in one sitting) with start and done-by dates spread around my existing to-dos. Break bigger objectives into "subtasks" with their own priority. Add a practice habit in "routines" if useful (any repeat pattern).';
+  const road = 'Roadmap: put it in "goal" (with "type") — 3–6 milestones in order, each with 2–5 SMALL objectives (finishable in one sitting) with start and done-by dates spread around my existing to-dos. Break bigger objectives into "subtasks" with their own priority. Add a practice habit in "routines" if useful (any repeat pattern). If it helps, design a "tracker" board that fits this goal (e.g. job applications: Saved → Applied → Interview → Offer; songs: Learning → Can play → Mastered) with useful card "fields" and an optional "followUp" (e.g. 7 days after Applied), plus useful "materials" (links/resources).';
   let head, body = '', how;
   if (claudeAdjust) {
     const g = S.goals.find(x => x.id === claudeAdjust), st = goalStats(g);
@@ -1273,6 +1285,7 @@ function claudeImport() {
       (Array.isArray(m.tasks) ? m.tasks : []).forEach(x => { if (x && String(x.title || '').trim()) { S.tasks.push(mkTask(Object.assign({ area: g.area }, x), { goalId: gid, msId: mid, areaId: x.area ? findArea(x.area) : areaId })); added++; } });
     });
   }
+  if (gid) applyGoalExtras(S.goals.find(x => x.id === gid), data);
   (Array.isArray(data.routines) ? data.routines : []).forEach(r => {
     if (!r || !String(r.title || '').trim()) return;
     const kind = String(r.repeat || 'weekly').toLowerCase(), rep = {};
@@ -1349,6 +1362,226 @@ function organizeImport() {
   <div class="btns"><button class="pri" type="button" data-act="cclose">Show my tree</button><button type="button" class="danger" data-act="cundo">Undo</button></div>`);
 }
 
+/* ---------- goal extras: tracker board, materials ---------- */
+function trackerHTML(g) {
+  const T = g.tracker;
+  if (!T || !T.columns || !T.columns.length) return `<h3>📋 Tracker</h3><div class="card muted" style="font-size:13px">No tracker yet. Claude can design one that fits this goal (e.g. job applications, songs, books), or <a href="#" data-act="trknew" data-id="${g.id}">make one yourself</a>.</div>`;
+  const items = g.items || [];
+  return `<h3>📋 ${esc(T.name || 'Tracker')} <span><button class="ib" data-act="trkadd" data-id="${g.id}">＋ Add</button> <button class="ib" data-act="trknew" data-id="${g.id}" aria-label="Edit tracker">✎</button></span></h3>
+  <div class="board">${T.columns.map((c, ci) => {
+    const its = items.filter(it => it.col === c);
+    return `<div class="bcol"><div class="bch">${esc(c)} <span>${its.length}</span></div>
+      ${its.map(it => `<div class="bcard" data-act="trkedit" data-id="${g.id}|${it.id}"><b>${esc(it.title)}</b>
+        ${Object.entries(it.fields || {}).filter(([, v]) => String(v).trim()).slice(0, 3).map(([k, v]) => `<div class="bf">${esc(k)}: ${esc(v)}</div>`).join('')}
+        ${ci < T.columns.length - 1 ? `<button class="bmv" data-act="trkmove" data-id="${g.id}|${it.id}" aria-label="Move to ${esc(T.columns[ci + 1])}">${esc(T.columns[ci + 1])} →</button>` : ''}</div>`).join('') || '<div class="bempty">—</div>'}</div>`;
+  }).join('')}</div>`;
+}
+function materialsHTML(g) {
+  const M = g.materials || [];
+  return `<h3>📎 Materials <span><button class="ib" data-act="matadd" data-id="${g.id}">＋ Add</button></span></h3>
+  ${M.length ? M.map(m => `<div class="row" style="padding:8px 12px"><div class="rb" data-act="matedit" data-id="${g.id}|${m.id}"><div class="rt">${esc(m.label)}</div>${m.url || m.note ? `<div class="rm">${m.url ? esc(m.url.replace(/^https?:\/\//, '').slice(0, 40)) : ''}${m.url && m.note ? ' · ' : ''}${esc((m.note || '').slice(0, 60))}</div>` : ''}</div>
+    ${m.url && /^https?:\/\//.test(m.url) ? `<a class="xb" href="${esc(m.url)}" target="_blank" rel="noopener" aria-label="Open link">↗</a>` : ''}</div>`).join('')
+    : '<div class="muted" style="font-size:13px">Links and notes Claude should know about (your resume link, a course, a rubric…). Bigger files go in your Juggle Planner project files.</div>'}`;
+}
+function trackerXP(g, it, col) {
+  const T = g.tracker, ci = T.columns.indexOf(col);
+  it.xpCols = it.xpCols || [];
+  if (ci <= 0 || it.xpCols.includes(col)) return 0;
+  it.xpCols.push(col);
+  const n = ci === T.columns.length - 1 ? 30 : 10;
+  addXP(n, g.areaId, { t: `${it.title} → ${col}`, k: 'tracker', g: g.id });
+  return n;
+}
+function trackerFollowUp(g, it, col) {
+  const f = g.tracker.followUp;
+  if (!f || f.column !== col || !(+f.days > 0)) return;
+  const due = addDays(today(), +f.days);
+  S.tasks.push({ id: uid(), title: String(f.task || 'Follow up: {title}').replace('{title}', it.title).slice(0, 200), areaId: g.areaId, priority: 2, start: due, due, est: 15,
+    schedDate: null, schedTime: null, remind: false, notes: '', done: false, createdAt: Date.now(), focusMin: 0, subs: [], goalId: g.id, msId: null });
+}
+function moveItem(g, it, col) {
+  if (it.col === col) return '';
+  it.col = col; it.movedAt = Date.now();
+  const n = trackerXP(g, it, col); trackerFollowUp(g, it, col);
+  return n ? ` +${n} XP` : '';
+}
+function trackerForm(gid) {
+  const g = S.goals.find(x => x.id === gid), T = g.tracker || {};
+  openSheet(`<form id="tf2"><h2>📋 Tracker</h2>
+  <label>Name<input name="name" value="${esc(T.name || '')}" placeholder="Applications / Songs / Books"></label>
+  <label>Columns, in order (comma separated)<input name="cols" value="${esc((T.columns || []).join(', '))}" placeholder="Saved, Applied, Interview, Offer"></label>
+  <label>Card fields (comma separated, optional)<input name="fields" value="${esc((T.fields || []).join(', '))}" placeholder="Company, Fit, Link"></label>
+  <div class="two"><label>Auto follow-up when moved to<input name="fcol" value="${esc(T.followUp ? T.followUp.column : '')}" placeholder="Applied"></label><label>after (days)<input name="fdays" type="number" min="1" value="${T.followUp ? T.followUp.days : ''}" placeholder="7"></label></div>
+  <div class="btns"><button class="pri" type="submit">Save</button>${g.tracker ? '<button type="button" class="danger" data-act="trkdel" data-id="' + gid + '">Remove tracker</button>' : ''}</div></form>`);
+  $('#tf2').onsubmit = e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    const cols = String(f.get('cols')).split(',').map(x => x.trim()).filter(Boolean);
+    if (!cols.length) return toast('Add at least one column');
+    g.tracker = { name: String(f.get('name')).trim() || 'Tracker', columns: cols, fields: String(f.get('fields')).split(',').map(x => x.trim()).filter(Boolean),
+      followUp: f.get('fcol') && +f.get('fdays') > 0 ? { column: String(f.get('fcol')).trim(), days: +f.get('fdays'), task: (T.followUp && T.followUp.task) || 'Follow up: {title}' } : null };
+    (g.items || []).forEach(it => { if (!cols.includes(it.col)) it.col = cols[0]; });
+    save(); closeSheet(); render();
+  };
+}
+function itemForm(gid, iid) {
+  const g = S.goals.find(x => x.id === gid), T = g.tracker, it = iid ? (g.items || []).find(x => x.id === iid) : { title: '', col: T.columns[0], fields: {}, link: '', note: '' };
+  if (!it) return;
+  openSheet(`<form id="if2"><h2>${iid ? 'Edit card' : 'New card'}</h2>
+  <input class="ttl" name="title" value="${esc(it.title)}" placeholder="Title" style="font-size:18px;font-weight:600">
+  <label>Column<select name="col">${T.columns.map(c => `<option ${c === it.col ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+  ${(T.fields || []).map((fl, i) => `<label>${esc(fl)}<input name="f${i}" value="${esc((it.fields || {})[fl] || '')}"></label>`).join('')}
+  <label>Link<input name="link" value="${esc(it.link || '')}" placeholder="https://"></label>
+  <textarea name="note" placeholder="Notes">${esc(it.note || '')}</textarea>
+  <div class="btns"><button class="pri" type="submit">Save</button>${iid ? `${it.link && /^https?:\/\//.test(it.link) ? `<a class="ib" href="${esc(it.link)}" target="_blank" rel="noopener" style="padding:10px 14px;text-decoration:none">Open link ↗</a>` : ''}<button type="button" class="danger" data-act="trkidel" data-id="${gid}|${iid}">Delete</button>` : ''}</div></form>`);
+  $('#if2').onsubmit = e => {
+    e.preventDefault(); const f = new FormData(e.target), title = String(f.get('title')).trim();
+    if (!title) return toast('Give it a title');
+    const fields = {}; (T.fields || []).forEach((fl, i) => fields[fl] = String(f.get('f' + i) || '').trim());
+    let target = it;
+    if (!iid) { target = { id: uid(), createdAt: Date.now(), col: T.columns[0] }; g.items = g.items || []; g.items.push(target); }
+    Object.assign(target, { title, fields, link: String(f.get('link')).trim(), note: f.get('note') });
+    const xp = moveItem(g, target, f.get('col'));
+    save(); closeSheet(); render(); toast((iid ? 'Saved ✓' : 'Added ✓') + xp);
+  };
+}
+function materialForm(gid, mid) {
+  const g = S.goals.find(x => x.id === gid), m = mid ? (g.materials || []).find(x => x.id === mid) : { label: '', url: '', note: '' };
+  if (!m) return;
+  openSheet(`<form id="mf2"><h2>📎 ${mid ? 'Edit' : 'Add'} material</h2>
+  <label>Name<input name="label" value="${esc(m.label)}" placeholder="My resume (Google Drive)"></label>
+  <label>Link (optional)<input name="url" value="${esc(m.url || '')}" placeholder="https://"></label>
+  <label>Note for Claude (optional)<textarea name="note" placeholder="e.g. Master resume, updated Dec 2026">${esc(m.note || '')}</textarea></label>
+  <div class="btns"><button class="pri" type="submit">Save</button>${mid ? `<button type="button" class="danger" data-act="matdel" data-id="${gid}|${mid}">Delete</button>` : ''}</div></form>`);
+  $('#mf2').onsubmit = e => {
+    e.preventDefault(); const f = new FormData(e.target), label = String(f.get('label')).trim();
+    if (!label) return toast('Give it a name');
+    g.materials = g.materials || [];
+    const o = { label, url: String(f.get('url')).trim(), note: String(f.get('note')).trim() };
+    if (mid) Object.assign(m, o); else g.materials.push(Object.assign({ id: uid() }, o));
+    save(); closeSheet(); render();
+  };
+}
+function applyGoalExtras(G, data) {
+  let n = 0;
+  if (data.tracker && Array.isArray(data.tracker.columns) && data.tracker.columns.length) {
+    const t = data.tracker, cols = t.columns.map(c => String(c).trim()).filter(Boolean).slice(0, 8);
+    G.tracker = { name: String(t.name || (G.tracker && G.tracker.name) || 'Tracker').slice(0, 40), columns: cols, fields: (Array.isArray(t.fields) ? t.fields : []).map(x => String(x).trim()).filter(Boolean).slice(0, 8),
+      followUp: t.followUp && t.followUp.column && +t.followUp.days > 0 ? { column: String(t.followUp.column), days: +t.followUp.days, task: String(t.followUp.task || 'Follow up: {title}') } : (G.tracker && G.tracker.followUp) || null };
+    (G.items || []).forEach(it => { if (!cols.includes(it.col)) it.col = cols[0]; });
+    n++;
+  }
+  if (Array.isArray(data.trackerItems) && G.tracker) {
+    G.items = G.items || [];
+    data.trackerItems.forEach(x => {
+      if (!x || !String(x.title || '').trim()) return;
+      const title = String(x.title).trim().slice(0, 120), col = G.tracker.columns.find(c => c.toLowerCase() === String(x.column || '').toLowerCase()) || G.tracker.columns[0];
+      let it = G.items.find(i => i.title.toLowerCase() === title.toLowerCase());
+      const fields = {}; if (x.fields && typeof x.fields === 'object') for (const k in x.fields) fields[String(k).slice(0, 30)] = String(x.fields[k]).slice(0, 200);
+      if (!it) { it = { id: uid(), title, col: G.tracker.columns[0], fields: {}, link: '', note: '', createdAt: Date.now() }; G.items.push(it); }
+      Object.assign(it.fields, fields);
+      if (x.link) it.link = String(x.link).slice(0, 500);
+      if (x.note) it.note = String(x.note).slice(0, 1000);
+      moveItem(G, it, col); n++;
+    });
+  }
+  if (Array.isArray(data.materials)) {
+    G.materials = G.materials || [];
+    data.materials.forEach(m => {
+      if (!m || !String(m.label || '').trim()) return;
+      const label = String(m.label).trim().slice(0, 80);
+      const ex = G.materials.find(x => x.label.toLowerCase() === label.toLowerCase());
+      const o = { label, url: String(m.url || '').slice(0, 500), note: String(m.note || '').slice(0, 500) };
+      if (ex) Object.assign(ex, o); else G.materials.push(Object.assign({ id: uid() }, o));
+      n++;
+    });
+  }
+  return n;
+}
+
+/* ---------- coach mode: work on a goal step with Claude ---------- */
+let coach = null;
+function goalContext(g) {
+  const st = goalStats(g), T = g.tracker;
+  const lines = [`GOAL: ${g.title} (${g.type || 'goal'}, role: ${area(g.areaId).name})${g.why ? ' — ' + g.why : ''}`, `Progress: ${st.done}/${st.total} steps done.`];
+  g.milestones.forEach((m, i) => lines.push(`${i + 1}. ${m.title}: ` + st.ts.filter(t => t.msId === m.id).map(t => `${t.done ? '[x]' : '[ ]'} ${t.title}`).join(' · ')));
+  if ((g.materials || []).length) lines.push('', 'MATERIALS:', ...g.materials.map(m => `- ${m.label}${m.url ? ' — ' + m.url : ''}${m.note ? ' (' + m.note + ')' : ''}`));
+  if (T) {
+    lines.push('', `TRACKER "${T.name}" — columns: ${T.columns.join(' → ')}${T.fields && T.fields.length ? ' — fields: ' + T.fields.join(', ') : ''}`);
+    (g.items || []).forEach(it => lines.push(`- [${it.col}] ${it.title}${Object.entries(it.fields || {}).filter(([, v]) => v).map(([k, v]) => ` · ${k}: ${v}`).join('')}${it.link ? ' · ' + it.link : ''}`));
+  }
+  return lines.join('\n');
+}
+function coachPrompt(note) {
+  const g = S.goals.find(x => x.id === coach.gid), t = coach.tid ? S.tasks.find(x => x.id === coach.tid) : null, fr = S.settings.lang === 'fr';
+  const step = t ? [`THE STEP I'M WORKING ON NOW: "${t.title}"${t.start ? ' · start ' + t.start : ''}${t.due ? ' · done by ' + t.due : ''}`,
+    t.subs.length ? 'Subtasks: ' + t.subs.map(s => `${s.done ? '[x]' : '[ ]'} ${s.title}`).join(' · ') : '', t.notes ? 'My notes so far: ' + t.notes : ''].filter(Boolean).join('\n') : 'I want help moving this goal forward in general.';
+  return [fr ? 'Réponds-moi en français.' : 'Reply in the language of my latest message (English or French).', '',
+    'COACH MODE — help me actually DO this, not just plan it.', '', step, '', goalContext(g), '',
+    note && note.trim() ? `WHAT I NEED RIGHT NOW:\n${note.trim()}` : 'WHAT I NEED RIGHT NOW: (I will tell you)', '',
+    `How to help:
+- Figure out what kind of help this step needs and do the real work WITH me: drafts, reviews and feedback, research, explanations, practice, mock interviews, step-by-step guidance. Go one piece at a time and check in with me.
+- Use the files in this project (e.g. my resume) and the materials above. If something you need is missing, ask me for it.
+- Never invent facts about me, my experience or results. Be honest about weak spots.
+- If we produce a document I'll keep or send (resume, cover letter, essay…), give it to me as a downloadable file.
+- When I say "wrap up" / "on a fini", end with ONE json code block (every key optional) so Juggle can update itself:`,
+    '```json\n{"progress":{"stepDone":false,"subtasksDone":["exact subtask title"],"newSubtasks":[{"title":"","priority":2}],"note":"1–2 line summary of what we did"},\n "newTasks":[{"title":"","priority":2,"start":"YYYY-MM-DD or null","due":"YYYY-MM-DD or null","subtasks":[{"title":"","priority":2}]}],\n "tracker":{"name":"","columns":["",""],"fields":[""],"followUp":{"column":"","days":7,"task":"Follow up: {title}"}},\n "trackerItems":[{"title":"","column":"","fields":{"":""},"link":"","note":""}],\n "materials":[{"label":"","url":"","note":""}]}\n```',
+    'Only include "tracker" if this goal has none yet or it needs new columns. "trackerItems" with the same title update the existing card. Keep keys in English; titles can be in my language. Dates YYYY-MM-DD.'].join('\n');
+}
+function coachSheet() {
+  const g = S.goals.find(x => x.id === coach.gid), t = coach.tid ? S.tasks.find(x => x.id === coach.tid) : null;
+  openSheet(`<h2>💬 Work on it with Claude</h2>
+  <p class="muted" style="margin-top:-6px">${t ? `Step: <b>${esc(t.title)}</b>` : `Goal: <b>${esc(g.title)}</b>`}</p>
+  <label>What do you need help with? (optional)<textarea id="cnote" placeholder="e.g. Fix my resume for biomed R&D roles / Review this job posting: [paste] / Teach me the G chord">${esc(coach.note || '')}</textarea></label>
+  <div class="erow"><span>Language</span><button type="button" class="chip ${S.settings.lang !== 'fr' ? 'on' : ''}" data-act="kolang" data-id="en">English</button><button type="button" class="chip ${S.settings.lang === 'fr' ? 'on' : ''}" data-act="kolang" data-id="fr">Français</button></div>
+  <div class="btns"><button class="pri" type="button" data-act="kocopy">1 · Copy for Claude</button></div>
+  <p class="muted">2 · Paste it in a new chat in your <b>Juggle Planner</b> project and work together. When you're done:</p>
+  <div class="btns" style="margin-top:4px"><button type="button" data-act="kowrap">Copy "wrap up" message</button></div>
+  <textarea id="cout" readonly hidden style="min-height:120px;font-size:13px"></textarea>
+  <label style="margin-top:12px">3 · Paste Claude's last reply<textarea id="kin" placeholder="Juggle finds the json part automatically" style="min-height:90px"></textarea></label>
+  <div class="btns"><button class="pri" type="button" data-act="koimport">Update my goal</button></div>`);
+  $('#cnote').oninput = e => coach.note = e.target.value;
+}
+function coachImport() {
+  const raw = $('#kin').value, blocks = [...raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map(x => x[1]);
+  let data = null;
+  for (const b of [...blocks.reverse(), (raw.match(/(\{[\s\S]*\})/) || [])[1]]) { try { if (b) { data = JSON.parse(b); break; } } catch (e) { } }
+  if (!data || typeof data !== 'object') return toast('No json found — say "wrap up" to Claude first');
+  const g = S.goals.find(x => x.id === coach.gid), t = coach.tid ? S.tasks.find(x => x.id === coach.tid) : null;
+  if (!g) return;
+  claudeUndo = JSON.stringify(S);
+  const isD = v => /^\d{4}-\d{2}-\d{2}$/.test(v || ''), pr = p => [1, 2, 3].includes(+p) ? +p : 2, norm = s => String(s || '').toLowerCase().trim();
+  const out = [];
+  const P = data.progress || {};
+  if (t) {
+    let ns = 0;
+    (Array.isArray(P.newSubtasks) ? P.newSubtasks : []).forEach(s => { if (s && String(s.title || '').trim()) { t.subs.push({ id: uid(), title: String(s.title).trim().slice(0, 160), priority: pr(s.priority), done: false, xp: 0 }); ns++; } });
+    let sd = 0;
+    (Array.isArray(P.subtasksDone) ? P.subtasksDone : []).forEach(title => {
+      const s = t.subs.find(x => !x.done && norm(x.title) === norm(title)) || t.subs.find(x => !x.done && norm(title) && norm(x.title).includes(norm(title)));
+      if (s) { s.done = true; s.xp = SXP[s.priority] || 10; addXP(s.xp, t.areaId, { t: s.title + ' (' + t.title + ')', k: 'sub', ref: t.id + '|' + s.id }); sd++; }
+    });
+    if (P.note) t.notes = ((t.notes ? t.notes + '\n' : '') + `${parseYmd(today()).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: ${String(P.note).slice(0, 400)}`).slice(-3000);
+    if (ns) out.push(`${ns} new subtask${ns > 1 ? 's' : ''}`);
+    if (sd) out.push(`${sd} subtask${sd > 1 ? 's' : ''} done`);
+    if ((P.stepDone || (t.subs.length && t.subs.every(s => s.done))) && !t.done) { completeTask(t); out.push('✅ step complete'); }
+  }
+  let nt = 0;
+  (Array.isArray(data.newTasks) ? data.newTasks : []).forEach(x => {
+    if (!x || !String(x.title || '').trim()) return;
+    const start = isD(x.start) ? x.start : null; let due = isD(x.due) ? x.due : null; if (due && start && due < start) due = start;
+    S.tasks.push({ id: uid(), title: String(x.title).trim().slice(0, 200), areaId: g.areaId, priority: pr(x.priority), start, due, est: 30, schedDate: null, schedTime: null, remind: false, notes: '', done: false, createdAt: Date.now(), focusMin: 0,
+      subs: (Array.isArray(x.subtasks) ? x.subtasks : []).filter(s => s && String(s.title || '').trim()).map(s => ({ id: uid(), title: String(s.title).trim().slice(0, 160), priority: pr(s.priority), done: false, xp: 0 })),
+      goalId: g.id, msId: t ? t.msId : (g.milestones[g.milestones.length - 1] || {}).id || null });
+    nt++;
+  });
+  if (nt) out.push(`${nt} new step${nt > 1 ? 's' : ''}`);
+  const ex = applyGoalExtras(g, data);
+  if (ex) out.push('tracker/materials updated');
+  if (!out.length) { claudeUndo = null; return toast('Nothing to update in that reply'); }
+  coach = null; save(); curGoal = g.id; view = 'goal'; render();
+  openSheet(`<h2>Goal updated ✓</h2><p>${out.join(' · ')}</p><div class="btns"><button class="pri" type="button" data-act="cclose">Nice</button><button type="button" class="danger" data-act="cundo">Undo</button></div>`);
+}
+
 /* ---------- actions ---------- */
 const go = v => () => { closeSheet(); view = v; window.scrollTo(0, 0); render(); };
 const actions = {
@@ -1398,13 +1631,28 @@ const actions = {
   },
   mstog: id => { openMs.has(id) ? openMs.delete(id) : openMs.add(id); render(); },
   claudenew: () => { claudeAdjust = null; claudeSheet(); },
+  workon: id => { const t = S.tasks.find(x => x.id === id); if (!t || !t.goalId) return; coach = { gid: t.goalId, tid: id, note: '' }; coachSheet(); },
+  gcoach: id => { coach = { gid: id, tid: null, note: '' }; coachSheet(); },
+  kolang: k => { coach.note = $('#cnote').value; S.settings.lang = k; save(); coachSheet(); },
+  kocopy: () => copyText(coachPrompt($('#cnote').value), 'Copied ✓ Paste it into a new Juggle Planner chat'),
+  kowrap: () => copyText(S.settings.lang === 'fr' ? "On a fini pour aujourd'hui. Fais le bilan et donne-moi le bloc json pour mettre à jour Juggle." : "Let's wrap up. Summarize what we did and give me the json block to update Juggle.", 'Copied ✓ Paste it into Claude'),
+  koimport: coachImport,
+  trknew: id => trackerForm(id),
+  trkdel: async id => { if (!await ask('Remove this tracker and its cards?', 'Remove')) return; const g = S.goals.find(x => x.id === id); g.tracker = null; g.items = []; save(); closeSheet(); render(); },
+  trkadd: id => itemForm(id, null),
+  trkedit: v => { const [g, i] = v.split('|'); itemForm(g, i); },
+  trkmove: v => { const [gid, iid] = v.split('|'), g = S.goals.find(x => x.id === gid), it = g && (g.items || []).find(x => x.id === iid); if (!it) return; const c = g.tracker.columns[g.tracker.columns.indexOf(it.col) + 1]; if (!c) return; const xp = moveItem(g, it, c); save(); render(); toast(`${it.title} → ${c}${xp}`); },
+  trkidel: async v => { const [gid, iid] = v.split('|'); if (!await ask('Delete this card?')) return; const g = S.goals.find(x => x.id === gid); g.items = g.items.filter(x => x.id !== iid); save(); closeSheet(); render(); },
+  matadd: id => materialForm(id, null),
+  matedit: v => { const [g, m] = v.split('|'); materialForm(g, m); },
+  matdel: async v => { const [gid, mid] = v.split('|'); if (!await ask('Delete this material?')) return; const g = S.goals.find(x => x.id === gid); g.materials = g.materials.filter(x => x.id !== mid); save(); closeSheet(); render(); },
   claudeadjust: id => { claudeAdjust = id; claudeNote = ''; claudeSheet(); },
   cmode: k => { claudeNote = $('#cnote').value; claudeMode = k; claudeSheet(); },
   clang: k => { claudeNote = $('#cnote').value; S.settings.lang = k; save(); claudeSheet(); },
   ccopy: () => copyText(claudePrompt($('#cnote').value), 'Copied ✓ Paste it into your Juggle Planner chat'),
   cfinish: () => copyText(S.settings.lang === 'fr' ? "C'est bon pour moi. Donne-moi le plan final maintenant, en UN seul bloc json au format décrit." : 'Looks good. Please give me the final plan now as ONE json code block in the format I described.', 'Copied ✓ Paste it into Claude'),
   cimport: claudeImport, cclose: closeSheet,
-  cundo: () => { if (claudeUndo) { S = JSON.parse(claudeUndo); claudeUndo = null; save(); if (view !== 'grow') view = 'goals'; render(); toast('Import undone'); } closeSheet(); },
+  cundo: () => { if (claudeUndo) { S = JSON.parse(claudeUndo); claudeUndo = null; save(); if (view !== 'grow' && !(view === 'goal' && S.goals.some(g => g.id === curGoal))) view = 'goals'; render(); toast('Import undone'); } closeSheet(); },
   gdel: async id => {
     if (!await ask('Delete this goal and its unfinished steps? Finished steps stay in your history.')) return;
     S.tasks = S.tasks.filter(t => !(t.goalId === id && !t.done)); S.tasks.forEach(t => { if (t.goalId === id) { t.goalId = null; t.msId = null; } });
